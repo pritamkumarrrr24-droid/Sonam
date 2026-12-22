@@ -20,7 +20,7 @@ This project is pre-configured with `app/google-services.json` and `app/src/main
 
 If connecting to a new Firebase project manually:
 1. Create a Firebase project in the Firebase Console.
-2. Add an Android app with package name `com.aistudio.soncam.xkrpvm` and register your debug/release SHA-1 and SHA-256 fingerprints.
+2. Add an Android app with package name `com.aistudio.soncam.chtyks` and register your debug/release SHA-1 and SHA-256 fingerprints.
 3. Download `google-services.json` into `app/`.
 4. Enable **Google** sign-in under **Authentication → Sign-in method**.
 5. Create a Firestore database and deploy `firestore.rules` (note: update `R.string.firestore_database_id` if using a different named database).
