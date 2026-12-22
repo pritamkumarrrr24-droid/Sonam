@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Zero-Trust Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidShareCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 24 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isPastOrNow(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isValidShareCode(data.shareCode) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.allowIncomingRequests is bool &&
+        data.requireAudioConsent is bool &&
+        data.frontCameraDefault is bool &&
+        data.showSessionIndicatorBanner is bool &&
+        data.autoEndMinutes is int && data.autoEndMinutes >= 0 && data.autoEndMinutes <= 120 &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidDirectoryEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        isValidShareCode(data.shareCode) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        data.acceptingRequests is bool &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidSession(data) {
+      return data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+        data.viewerUid is string && data.viewerUid.size() >= 1 && data.viewerUid.size() <= 128 &&
+        data.hostUid != data.viewerUid &&
+        data.initiatorUid is string &&
+        (data.initiatorUid == data.hostUid || data.initiatorUid == data.viewerUid) &&
+        data.participantUids is list &&
+        data.participantUids.size() == 2 &&
+        data.hostUid in data.participantUids &&
+        data.viewerUid in data.participantUids &&
+        isValidShareCode(data.hostShareCode) &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+        isValidShareCode(data.viewerShareCode) &&
+        data.viewerName is string && data.viewerName.size() >= 1 && data.viewerName.size() <= 60 &&
+        data.direction in ['VIEW_REQUEST', 'SHARE_OFFER'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 160)) &&
+        data.status in ['pending', 'approved', 'active', 'rejected', 'ended'] &&
+        data.audioEnabled is bool &&
+        (!('consentTimestamp' in data) || isPastOrNow(data.consentTimestamp)) &&
+        (!('offerSdp' in data) || (data.offerSdp is string && data.offerSdp.size() <= 24000)) &&
+        (!('answerSdp' in data) || (data.answerSdp is string && data.answerSdp.size() <= 24000)) &&
+        isPastOrNow(data.createdAt) &&
+        isPastOrNow(data.updatedAt);
+    }
+
+    function isValidIceCandidate(data) {
+      return data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.role in ['host', 'viewer'] &&
+        data.participantUids is list &&
+        data.participantUids.size() == 2 &&
+        data.senderUid in data.participantUids &&
+        data.sdpMid is string && data.sdpMid.size() <= 64 &&
+        data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 && data.sdpMLineIndex <= 32 &&
+        data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2048 &&
+        isPastOrNow(data.createdAt);
+    }
+
+    // --- /users/{userId} (Private PII & Privacy Settings) ---
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'shareCode', 'displayName', 'allowIncomingRequests',
+          'requireAudioConsent', 'frontCameraDefault', 'showSessionIndicatorBanner',
+          'autoEndMinutes', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'shareCode', 'displayName', 'email', 'photoUrl',
+          'allowIncomingRequests', 'requireAudioConsent', 'frontCameraDefault',
+          'showSessionIndicatorBanner', 'autoEndMinutes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        request.auth.uid == userId &&
+        incoming().userId == existing().userId &&
+        incoming().shareCode == existing().shareCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'photoUrl', 'allowIncomingRequests',
+          'requireAudioConsent', 'frontCameraDefault', 'showSessionIndicatorBanner',
+          'autoEndMinutes', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // --- /directory/{shareCode} (Minimal non-PII single-doc lookup) ---
+    match /directory/{shareCode} {
+      allow get: if isSignedIn() && isValidShareCode(shareCode);
+      allow list: if false; // Never permit directory scraping
+
+      allow create: if isSignedIn() &&
+        isValidShareCode(shareCode) &&
+        incoming().shareCode == shareCode &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'shareCode', 'displayName', 'acceptingRequests', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'shareCode', 'displayName', 'acceptingRequests', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDirectoryEntry(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidShareCode(shareCode) &&
+        isValidDirectoryEntry(incoming()) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().shareCode == existing().shareCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'acceptingRequests', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidShareCode(shareCode) && existing().userId == request.auth.uid;
+    }
+
+    // --- /sessions/{sessionId} (Consent-Gated Camera Requests & WebRTC SDP) ---
+    match /sessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) &&
+        request.auth.uid in existing().participantUids;
+
+      allow list: if isSignedIn() &&
+        request.auth.uid in existing().participantUids;
+
+      allow create: if isSignedIn() &&
+        isValidId(sessionId) &&
+        incoming().initiatorUid == request.auth.uid &&
+        request.auth.uid in incoming().participantUids &&
+        incoming().status == 'pending' &&
+        !('offerSdp' in incoming()) &&
+        !('answerSdp' in incoming()) &&
+        !('consentTimestamp' in incoming()) &&
+        incoming().keys().hasAll([
+          'hostUid', 'viewerUid', 'initiatorUid', 'participantUids',
+          'hostShareCode', 'hostName', 'viewerShareCode', 'viewerName',
+          'direction', 'status', 'audioEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'hostUid', 'viewerUid', 'initiatorUid', 'participantUids',
+          'hostShareCode', 'hostName', 'viewerShareCode', 'viewerName',
+          'direction', 'note', 'status', 'audioEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSession(incoming());
+
+      allow update: if (
+        isSignedIn() &&
+        isValidId(sessionId) &&
+        isValidSession(incoming()) &&
+        request.auth.uid in existing().participantUids &&
+        !(existing().status in ['rejected', 'ended']) &&
+        incoming().hostUid == existing().hostUid &&
+        incoming().viewerUid == existing().viewerUid &&
+        incoming().initiatorUid == existing().initiatorUid &&
+        incoming().participantUids == existing().participantUids &&
+        incoming().direction == existing().direction &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Action 1: Host grants explicit camera consent to a pending request
+          (request.auth.uid == existing().hostUid &&
+            existing().status == 'pending' &&
+            incoming().status == 'approved' &&
+            'consentTimestamp' in incoming() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'audioEnabled', 'consentTimestamp', 'updatedAt'
+            ])) ||
+          // Action 2: Viewer accepts an explicit host SHARE_OFFER
+          (request.auth.uid == existing().viewerUid &&
+            existing().direction == 'SHARE_OFFER' &&
+            existing().initiatorUid == existing().hostUid &&
+            existing().status == 'pending' &&
+            incoming().status == 'approved' &&
+            'consentTimestamp' in incoming() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'consentTimestamp', 'updatedAt'
+            ])) ||
+          // Action 3: Host sends WebRTC SDP offer and updates audio/active state
+          (request.auth.uid == existing().hostUid &&
+            existing().status in ['approved', 'active'] &&
+            incoming().status in ['approved', 'active'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'offerSdp', 'status', 'audioEnabled', 'updatedAt'
+            ])) ||
+          // Action 4: Viewer sends WebRTC SDP answer
+          (request.auth.uid == existing().viewerUid &&
+            existing().status in ['approved', 'active'] &&
+            incoming().status in ['approved', 'active'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'answerSdp', 'status', 'updatedAt'
+            ])) ||
+          // Action 5: Either participant rejects or immediately revokes/ends session
+          (incoming().status in ['rejected', 'ended'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedAt'
+            ]))
+        )
+      );
+
+      allow delete: if isSignedIn() &&
+        isValidId(sessionId) &&
+        request.auth.uid in existing().participantUids &&
+        existing().status in ['rejected', 'ended'];
+
+      // --- /sessions/{sessionId}/candidates/{candidateId} ---
+      match /candidates/{candidateId} {
+        allow get: if isSignedIn() && isValidId(sessionId) && isValidId(candidateId) &&
+          request.auth.uid in existing().participantUids;
+
+        allow list: if isSignedIn() &&
+          request.auth.uid in existing().participantUids;
+
+        allow create: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(candidateId) &&
+          isValidIceCandidate(incoming()) &&
+          incoming().senderUid == request.auth.uid &&
+          incoming().keys().hasAll([
+            'senderUid', 'role', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'senderUid', 'role', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt'
+          ]) &&
+          exists(/databases/$(database)/documents/sessions/$(sessionId)) &&
+          request.auth.uid in get(/databases/$(database)/documents/sessions/$(sessionId)).data.participantUids &&
+          get(/databases/$(database)/documents/sessions/$(sessionId)).data.status in ['approved', 'active'] &&
+          incoming().participantUids == get(/databases/$(database)/documents/sessions/$(sessionId)).data.participantUids &&
+          ((incoming().role == 'host' && request.auth.uid == get(/databases/$(database)/documents/sessions/$(sessionId)).data.hostUid) ||
+           (incoming().role == 'viewer' && request.auth.uid == get(/databases/$(database)/documents/sessions/$(sessionId)).data.viewerUid));
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+          isValidId(sessionId) &&
+          isValidId(candidateId) &&
+          request.auth.uid in existing().participantUids;
+      }
+    }
+  }
+}

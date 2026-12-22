@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix SON CAM",
+  "description": "Consent-first peer-to-peer live camera sharing powered by Firebase and WebRTC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

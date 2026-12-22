@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account profile and privacy settings for SON CAM. Strictly owner-readable and owner-writable.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "shareCode": {
+          "type": "string",
+          "description": "Unique human-readable SON CAM ID used by peers to send sharing requests (e.g., SC-7K4M9P)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown on approved session cards."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional account email address (strictly private to owner)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL."
+        },
+        "allowIncomingRequests": {
+          "type": "boolean",
+          "description": "Whether other authenticated users may send camera-sharing requests."
+        },
+        "requireAudioConsent": {
+          "type": "boolean",
+          "description": "When true, microphone starts muted unless explicitly enabled during consent."
+        },
+        "frontCameraDefault": {
+          "type": "boolean",
+          "description": "Preferred camera lens when starting a shared stream."
+        },
+        "showSessionIndicatorBanner": {
+          "type": "boolean",
+          "description": "Display a persistent high-contrast camera active banner while sharing."
+        },
+        "autoEndMinutes": {
+          "type": "integer",
+          "description": "Automatic session timeout in minutes (0 disables timer, max 120)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "shareCode",
+        "displayName",
+        "allowIncomingRequests",
+        "requireAudioConsent",
+        "frontCameraDefault",
+        "showSessionIndicatorBanner",
+        "autoEndMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DirectoryEntry": {
+      "title": "Public Share ID Directory Entry",
+      "description": "Minimal non-PII lookup record mapping a unique SON CAM shareCode to its owner UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the directory entry owner."
+        },
+        "shareCode": {
+          "type": "string",
+          "description": "Normalized SON CAM share ID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public display name shown when confirming a recipient."
+        },
+        "acceptingRequests": {
+          "type": "boolean",
+          "description": "Indicates if the user accepts new incoming requests."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "shareCode",
+        "displayName",
+        "acceptingRequests",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CameraSession": {
+      "title": "Camera Sharing Session",
+      "description": "Represents a consent-gated camera-sharing request and encrypted WebRTC SDP signaling state.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "description": "UID of the user whose camera may be shared after explicit consent."
+        },
+        "viewerUid": {
+          "type": "string",
+          "description": "UID of the authorized viewer."
+        },
+        "initiatorUid": {
+          "type": "string",
+          "description": "UID of the user who initiated the request or share offer."
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Exactly [hostUid, viewerUid] for strict participant-only queries."
+        },
+        "hostShareCode": {
+          "type": "string",
+          "description": "SON CAM ID of the host."
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Display name of the host."
+        },
+        "viewerShareCode": {
+          "type": "string",
+          "description": "SON CAM ID of the viewer."
+        },
+        "viewerName": {
+          "type": "string",
+          "description": "Display name of the viewer."
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["VIEW_REQUEST", "SHARE_OFFER"],
+          "description": "Whether the viewer requested access or the host offered a stream."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional brief reason shown in the permission prompt."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "active", "rejected", "ended"],
+          "description": "Lifecycle state; rejected and ended are terminal."
+        },
+        "audioEnabled": {
+          "type": "boolean",
+          "description": "Whether microphone audio is explicitly authorized for this session."
+        },
+        "consentTimestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when explicit consent was granted."
+        },
+        "offerSdp": {
+          "type": "string",
+          "description": "WebRTC SDP offer posted only by hostUid after approval."
+        },
+        "answerSdp": {
+          "type": "string",
+          "description": "WebRTC SDP answer posted only by viewerUid after approval."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "hostUid",
+        "viewerUid",
+        "initiatorUid",
+        "participantUids",
+        "hostShareCode",
+        "hostName",
+        "viewerShareCode",
+        "viewerName",
+        "direction",
+        "status",
+        "audioEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IceCandidateRecord": {
+      "title": "WebRTC ICE Candidate",
+      "description": "Trickle ICE candidate exchanged between approved participants of a session.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "description": "UID of the participant who emitted this candidate."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["host", "viewer"],
+          "description": "WebRTC peer role."
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Denormalized [hostUid, viewerUid] matching parent session."
+        },
+        "sdpMid": {
+          "type": "string",
+          "description": "ICE sdpMid identifier."
+        },
+        "sdpMLineIndex": {
+          "type": "integer",
+          "description": "ICE media line index."
+        },
+        "candidate": {
+          "type": "string",
+          "description": "ICE candidate SDP string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "senderUid",
+        "role",
+        "participantUids",
+        "sdpMid",
+        "sdpMLineIndex",
+        "candidate",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles and privacy settings."
+    },
+    "/directory/{shareCode}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Single-doc lookup directory mapping SON CAM share IDs to UIDs without exposing PII."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CameraSession" },
+      "description": "Consent-gated camera-sharing sessions and WebRTC SDP offers/answers."
+    },
+    "/sessions/{sessionId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidateRecord" },
+      "description": "Trickle ICE signaling candidates restricted to approved session participants."
+    }
+  }
+}
